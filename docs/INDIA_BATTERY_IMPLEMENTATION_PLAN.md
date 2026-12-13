@@ -9,9 +9,15 @@ Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 | 1 | Phone country default | `3eaa370` | Done |
 | 2 | Drive-mode trigger (kept 15 mph) | `f357c8f` | Done, no behaviour change |
 | 3 | Local App Store prices | `30d675a` | Done |
-| 4 | Dates / time zone | — | No code change needed (see item 4) |
+| 4 | Dates / time zone | `606be86` | Request dates now day first ("5 Mar 2026"); no time-zone change needed |
 | 5 | Permission text + parent GPS + logout | `202b578`, `cc45d49` | Done |
 | 6 | Battery (parked low power, geofence) | `fb80a74` | Done |
+| 5+6 | Follow-up review fixes | see below | Done |
+
+**Follow-up review fixes (after the first implementation):**
+- Parent GPS (item 5): a parent with an empty self-drive list (GPS off) who added apps from **Profile › Parent Control** never returned to the Self Drive screen, so GPS stayed off and nothing locked while driving. Now every save of the self-drive list turns GPS on or off to match (`ParentControlViewModel.writeToSwiftData` → `AppBlockerManager.parentSelfDriveListSaved`).
+- Battery warm-up (item 6): for 20 s after leaving low power, a manually calculated speed now counts only movement larger than the two fixes' combined accuracy. GPS settling can no longer read as a false high speed (false lock or false speeding alert). The system (Doppler) speed is not affected, and outside the warm-up nothing changed.
+
 Estimate shared with client: 8.5 working days (`docs/Guardian_Drive_India_iOS_Estimate.docx`).
 Code reviewed at commit `4dad5eb` (main).
 
@@ -210,12 +216,14 @@ Two real iPhones: one parent, one child, both with Screen Time approved. Use one
 - [ ] Parent with **no** self-drive apps: no constant location use (Settings › Privacy › Location Services: no recent "arrow" while idle).
 - [ ] Parent adds self-drive apps → returns to the self-drive screen → speed updates and shields work while driving, including after killing the app.
 - [ ] Parent removes all self-drive apps → GPS stops. Parent manual block still works.
+- [ ] Parent with **no** self-drive apps adds apps from **Profile › Parent Control** (not the Self Drive screen) → drive without reopening the app: apps lock above 15 mph.
 - [ ] Logout (parent and child): location stops, the app is no longer woken in the background, and logging in again restarts tracking for the child.
 
 **6. Battery and app blocking (most important)**
 - [ ] Drive → stop at a light (< 5 min) → drive: shields clear at the stop and come back.
 - [ ] Park 10 min (low power starts after 5 min, see the log `low-power location`) → drive away: drive mode and shields start within seconds of reaching 15 mph. The log shows `Leaving low-power location`.
 - [ ] While parked in low power: shields stay **off**, with no false lock.
+- [ ] Parked indoors 30+ min (weak GPS): no false lock and no false speeding notification to the parent.
 - [ ] Same with the screen locked, the app in the background, and the app killed (geofence or significant-change wake).
 - [ ] No-Drive window active while driving: no shields. No-Location-Tracking approved: no uploads, but shields still work.
 - [ ] Approved apps, "select all" and a large app list (chunked stores) still behave as before.
