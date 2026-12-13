@@ -188,10 +188,30 @@ extension LocationPermissionManager {
             // is still locked. Stopping then would end background tracking (and drive
             // locking) on a logged-in child until the app is opened. So only treat it as
             // logged out when the data is readable; otherwise keep the old behaviour (track).
-            return !UIApplication.shared.isProtectedDataAvailable
+            return !isSavedDataReadable
         }
         guard UserDefaults.Main.bool(forKey: .isParent) else { return true }
         return UserDefaults.standard.object(forKey: Self.parentSelfDriveNeedsLocationKey) as? Bool ?? true
+    }
+
+    /// Marker saved once the app has run with the phone unlocked. Kept across logout.
+    private static let savedDataReadableKey = "LocationSavedDataReadable"
+
+    /// Whether UserDefaults can be read right now. Only unreadable after a restart,
+    /// before the first unlock. `isProtectedDataAvailable` alone can't tell that apart,
+    /// because it is also false whenever the phone is locked later on, when saved data
+    /// is readable — a logged-out phone woken while locked would then start tracking.
+    /// So when locked, the marker decides: it can be read only after the first unlock.
+    private var isSavedDataReadable: Bool {
+        if UIApplication.shared.isProtectedDataAvailable {
+            // Unlocked, so readable. Only write the marker now: a write while saved
+            // data is unreadable could replace what is stored.
+            if !UserDefaults.standard.bool(forKey: Self.savedDataReadableKey) {
+                UserDefaults.standard.set(true, forKey: Self.savedDataReadableKey)
+            }
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: Self.savedDataReadableKey)
     }
 
     /// Get Latitude anytime
