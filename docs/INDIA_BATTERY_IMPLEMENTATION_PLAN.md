@@ -16,6 +16,7 @@ Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 
 **Follow-up review fixes (after the first implementation):**
 - Parent GPS (item 5): a parent with an empty self-drive list (GPS off) who added apps from **Profile › Parent Control** never returned to the Self Drive screen, so GPS stayed off and nothing locked while driving. Now every save of the self-drive list turns GPS on or off to match (`ParentControlViewModel.writeToSwiftData` → `AppBlockerManager.parentSelfDriveListSaved`).
+- Restart before first unlock (item 5/6): the "logged out → stop tracking" check could fire when iOS woke the app after a restart, before the first unlock, because saved data (the login) can't be read then. That would have stopped background tracking and drive locking on a logged-in child until the app was opened. Now an unreadable login keeps tracking on, as before.
 - Battery warm-up (item 6): for 20 s after leaving low power, a manually calculated speed now counts only movement larger than the two fixes' combined accuracy. GPS settling can no longer read as a false high speed (false lock or false speeding alert). The system (Doppler) speed is not affected, and outside the warm-up nothing changed.
 
 Estimate shared with client: 8.5 working days (`docs/Guardian_Drive_India_iOS_Estimate.docx`).
@@ -225,6 +226,7 @@ Two real iPhones: one parent, one child, both with Screen Time approved. Use one
 - [ ] While parked in low power: shields stay **off**, with no false lock.
 - [ ] Parked indoors 30+ min (weak GPS): no false lock and no false speeding notification to the parent.
 - [ ] Same with the screen locked, the app in the background, and the app killed (geofence or significant-change wake).
+- [ ] Child phone: restart it, wait a few minutes **without unlocking**, then unlock but **don't open the app**. Drive: apps still lock above 15 mph and the parent still sees location updates.
 - [ ] No-Drive window active while driving: no shields. No-Location-Tracking approved: no uploads, but shields still work.
 - [ ] Approved apps, "select all" and a large app list (chunked stores) still behave as before.
 - [ ] Battery: same phone and same route, old build vs new build. Parked 2 h, then driving 30 min. Record battery %, Xcode Energy Log and uploads per hour.
