@@ -454,6 +454,23 @@ class AppBlockerManager: ObservableObject {
         let context = ModelContext(container)
         guard let rows = try? context.fetch(FetchDescriptor<BlockingSelection>()) else { return }
         let hasRestrictedApps = rows.first?.appStatuses.contains { $0.isBlocked } ?? false
+        setParentLocationNeed(hasRestrictedApps)
+    }
+
+    /// Parent only: called by `ParentControlViewModel.writeToSwiftData()` right after the
+    /// self-drive list is saved, from any screen (Settings › Self Drive, or Profile ›
+    /// Parent Control, which does not return to the Self Drive screen). Without this, a
+    /// parent whose list was empty (GPS off) could add apps from Profile and drive with
+    /// GPS still off, so nothing would lock. Acts only when the answer changes.
+    func parentSelfDriveListSaved(hasRestrictedApps: Bool) {
+        guard UserDefaults.Main.bool(forKey: .isParent) else { return }
+        let previous = UserDefaults.standard.object(
+            forKey: LocationPermissionManager.parentSelfDriveNeedsLocationKey) as? Bool
+        guard previous != hasRestrictedApps else { return }
+        setParentLocationNeed(hasRestrictedApps)
+    }
+
+    private func setParentLocationNeed(_ hasRestrictedApps: Bool) {
         UserDefaults.standard.set(
             hasRestrictedApps, forKey: LocationPermissionManager.parentSelfDriveNeedsLocationKey)
         let locationState = hasRestrictedApps ? "on" : "off"

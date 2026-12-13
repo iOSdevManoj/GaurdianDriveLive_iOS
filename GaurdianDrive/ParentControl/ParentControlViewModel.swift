@@ -520,6 +520,10 @@ class ParentControlViewModel: ObservableObject {
 
             try context.save()
             print("[ViewModel] Successfully saved state.")
+            // Parent: keep continuous location in step with the self-drive list, whichever
+            // screen changed it. Does nothing on a child, or if the answer didn't change.
+            AppBlockerManager.shared.parentSelfDriveListSaved(
+                hasRestrictedApps: self.appStatuses.contains { $0.isBlocked })
         } catch {
             print(
                 "[ViewModel] Failed to save state: \(error) (Non-critical: will retry on next UI update)"
