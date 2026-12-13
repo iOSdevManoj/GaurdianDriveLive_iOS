@@ -348,8 +348,14 @@ extension LocationPermissionManager: @preconcurrency CLLocationManagerDelegate {
                 let time = location.timestamp.timeIntervalSince(last.timestamp)
                 let distance = location.distance(from: last)
                 
-                if time > 0.5 { 
-                    if distance > 0.1 {
+                // Warm-up after low power only: while GPS settles, two fixes can sit tens of
+                // metres apart without the phone moving, which would read as a false high
+                // speed (false app lock, false speeding alert). Count only movement larger
+                // than the two fixes' combined accuracy. Always false outside the warm-up.
+                let isGpsSettling = inWarmup
+                    && distance <= last.horizontalAccuracy + location.horizontalAccuracy
+                if time > 0.5 {
+                    if distance > 0.1 && !isGpsSettling {
                         speedMS = distance / time
                     } else if time < 3.0 {
                         // If we haven't moved, but it's been less than 3 seconds,
