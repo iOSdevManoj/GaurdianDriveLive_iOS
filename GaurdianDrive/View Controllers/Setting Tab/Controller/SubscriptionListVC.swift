@@ -971,6 +971,10 @@ struct PlanCard: View {
                     Text(mainPriceStr)
                         .font(.system(size: 22, weight: .bold))
                         .foregroundColor(.black)
+                        // Longer local prices (e.g. "₹8,900.00") shrink to fit instead of
+                        // being cut off. A price that already fits is not changed.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                     Text(isMonthlyView ? "/month" : "/year")
                         .font(.system(size: 12))
                         .foregroundColor(.gray)
@@ -981,6 +985,8 @@ struct PlanCard: View {
                     Text("or \(subPriceStr) /year")
                         .font(.system(size: 12))
                         .foregroundColor(.gray)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 } else {
                     Text(" ")
                         .font(.system(size: 12))
