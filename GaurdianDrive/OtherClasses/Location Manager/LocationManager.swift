@@ -177,12 +177,19 @@ extension LocationPermissionManager {
     static let parentSelfDriveNeedsLocationKey = "ParentSelfDriveNeedsLocation"
 
     /// Whether this device should run continuous location right now.
-    /// - Logged out: no.
+    /// - Logged out: no (but see below: before the first unlock it counts as yes).
     /// - Child: always (drive detection, app blocking, live location for the parent).
     /// - Parent: only while parent self-drive has restricted apps — speed is used only to
     ///   lock those apps. Unknown (never computed yet) counts as yes, the old behaviour.
     var needsContinuousTracking: Bool {
-        guard !UserDefaults.Main.string(forKey: .userToken).isEmpty else { return false }
+        if UserDefaults.Main.string(forKey: .userToken).isEmpty {
+            // An empty token can also mean "can't read yet": after a restart, before the
+            // first unlock, iOS can wake the app for a location event while its saved data
+            // is still locked. Stopping then would end background tracking (and drive
+            // locking) on a logged-in child until the app is opened. So only treat it as
+            // logged out when the data is readable; otherwise keep the old behaviour (track).
+            return !UIApplication.shared.isProtectedDataAvailable
+        }
         guard UserDefaults.Main.bool(forKey: .isParent) else { return true }
         return UserDefaults.standard.object(forKey: Self.parentSelfDriveNeedsLocationKey) as? Bool ?? true
     }
