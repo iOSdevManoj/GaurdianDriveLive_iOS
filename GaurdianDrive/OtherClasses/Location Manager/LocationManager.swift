@@ -68,6 +68,11 @@ final class LocationPermissionManager: NSObject {
     private let powerSaveWarmup: TimeInterval = 20
     /// Identifier of the killed-mode geofence.
     private static let resurrectionRegionId = "KilledModeResurrection"
+    /// Set when iOS reports leaving the geofence. iOS then counts the phone as outside
+    /// that region and won't report leaving it again, so the next fix must rebuild it,
+    /// even if that fix still looks inside (GPS and region monitoring can disagree
+    /// near the edge). The old region stays until then, so there is never no geofence.
+    private var isGeofenceExited = false
 
     // MARK: - Background URLSession
     /// A persistent background session with a fixed identifier.
@@ -494,7 +499,7 @@ extension LocationPermissionManager: @preconcurrency CLLocationManagerDelegate {
         // Battery: only move the geofence once the phone has left it. Re-creating it on
         // every fix (about once a second, even when parked) was constant extra work.
         // Leaving the region still fires didExitRegion as before.
-        if let current = manager.monitoredRegions.first(where: {
+        if !isGeofenceExited, let current = manager.monitoredRegions.first(where: {
             $0.identifier == Self.resurrectionRegionId
         }) as? CLCircularRegion {
             let regionCenter = CLLocation(
@@ -517,11 +522,16 @@ extension LocationPermissionManager: @preconcurrency CLLocationManagerDelegate {
         region.notifyOnEntry = false
 
         manager.startMonitoring(for: region)
+        isGeofenceExited = false
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
         // App woke up from Killed Mode!
         print("📍 [Location] Woke up from killed mode via region exit: \(region.identifier)")
+        // Rebuild the geofence at the next fix (see `isGeofenceExited`).
+        if region.identifier == Self.resurrectionRegionId {
+            isGeofenceExited = true
+        }
 
         // CRITICAL GAP: When iOS wakes the app for didExitRegion while locked, we only have a few
         // seconds of execution time. If startUpdatingLocation() doesn't get a GPS fix fast enough,
