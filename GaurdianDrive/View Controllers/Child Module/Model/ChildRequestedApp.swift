@@ -126,7 +126,7 @@ struct ChildRequestedApp: Codable {
         return currentStatus ?? status ?? "SYNCED"
     }
     
-    /// Date + Time for App Request cells — e.g. "Mar 5, 2026  9:00 PM"
+    /// Date + Time for App Request cells — e.g. "5 Mar 2026  9:00 PM"
     var displayDate: String {
         let rawString = currentStatusTime ?? createdAt ?? date ?? requestedTime
         if let raw = rawString, let formatted = parseAndFormat(raw) {
@@ -135,7 +135,7 @@ struct ChildRequestedApp: Codable {
         return rawString ?? "--"
     }
     
-    /// Date + Time for No-Drive Request cells — e.g. "Mar 5, 2026  11:00 PM"
+    /// Date + Time for No-Drive Request cells — e.g. "5 Mar 2026  11:00 PM"
     var formattedTime: String {
         let rawString = startTime ?? requestedTime ?? currentStatusTime
         if let raw = rawString, let formatted = parseAndFormat(raw) {
@@ -192,7 +192,8 @@ struct ChildRequestedApp: Codable {
         return UIImage(data: data)
     }
     
-    /// Parses an ISO 8601 string and returns "MMM d, yyyy  h:mm a" (date + time).
+    /// Parses an ISO 8601 string and returns "d MMM yyyy  h:mm a" (date + time),
+    /// day first like the other dates in the app.
     private func parseAndFormat(_ isoString: String) -> String? {
         let isoFormatter = ISO8601DateFormatter()
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -207,7 +208,7 @@ struct ChildRequestedApp: Codable {
         guard let finalDate = parsedDate else { return nil }
         
         let out = DateFormatter()
-        out.dateFormat = "MMM d, yyyy  h:mm a"
+        out.dateFormat = "d MMM yyyy  h:mm a"
         return out.string(from: finalDate)
     }
     
