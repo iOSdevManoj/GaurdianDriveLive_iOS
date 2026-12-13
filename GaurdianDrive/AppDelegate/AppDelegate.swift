@@ -124,6 +124,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     //MARK: - Set root controller..
     func setRootController() {
         if UserDefaults.Main.bool(forKey: .isParent) {
+            // Keep GPS on only if parent self-drive has restricted apps. Here rather than
+            // in checkLogin() so it also runs after every login, not just at app start
+            // (logout clears both the saved answer and the self-drive list).
+            AppBlockerManager.shared.updateParentLocationNeed()
             let rootTab = storyBoards.Tabbar.instantiateInitialViewController()
             window?.rootViewController = rootTab  //UINavigationController(rootViewController: rootTab)
         } else {
@@ -170,8 +174,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             // before the app was killed, before the first speed update arrives.
             if UserDefaults.Main.bool(forKey: .isParent) {
                 AppBlockerManager.shared.restoreParentBlockIfNeeded()
-                // Keep GPS on only if parent self-drive has restricted apps.
-                AppBlockerManager.shared.updateParentLocationNeed()
                 self.apiCallForMySubscription()
             }
             self.setRootController()
