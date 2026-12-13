@@ -8,12 +8,12 @@ GaurdianDrive (product name "Guardian Drive") is a native iOS parent/child drivi
 
 - Xcode project: `GaurdianDrive.xcodeproj` / workspace: `GaurdianDrive.xcworkspace` (open the **workspace**, not the project — CocoaPods).
 - Language: Swift 5 (UIKit storyboards + some SwiftUI for the parental-control screens).
-- Deployment target: iOS 17.6 on both targets (the project-level default is 18.5; `podfile` says `platform :ios, '16.0'`, but that only governs the pods). SwiftData requires iOS 17, so don't add iOS 16 fallbacks. Bundle id: `org.app.GaurdianDrive1` in the current local signing setup — the committed `project.pbxproj` has `org.app.GaurdianDrive` under a different `DEVELOPMENT_TEAM`. Signing/team/version edits get swapped locally, so don't commit them along with an unrelated pbxproj change.
-- Dependency manager: CocoaPods (see `podfile`, `Podfile.lock`).
+- Deployment target: iOS 17.6 on both targets (the project-level default is 18.5; `Podfile` says `platform :ios, '16.0'`, but that only governs the pods). SwiftData requires iOS 17, so don't add iOS 16 fallbacks. Bundle id: `org.app.GaurdianDrive1` in the current local signing setup — the committed `project.pbxproj` has `org.app.GaurdianDrive` under a different `DEVELOPMENT_TEAM`. Signing/team/version edits get swapped locally, so don't commit them along with an unrelated pbxproj change.
+- Dependency manager: CocoaPods (see `Podfile`, `Podfile.lock`).
 
 ## Build & Run
 
-Dependencies are managed with CocoaPods. After cloning or when `podfile`/pods change:
+Dependencies are managed with CocoaPods. After cloning or when `Podfile`/pods change:
 
 ```bash
 pod install
@@ -90,7 +90,7 @@ StoreKit 2, in `View Controllers/Setting Tab/IAP Manager/IAPManager.swift` — n
 
 ### Networking layer
 
-- **Alamofire 4.x is vendored into the app source** at `GaurdianDrive/OtherClasses/Alamofire/` — the `pod 'Alamofire'` line in `podfile` is commented out and it is *not* in `Pods/`. That is why call sites use the global `request(...)` / `DataResponse` with no `import Alamofire`. Don't add the pod (it would collide); changing HTTP behavior means editing the vendored files.
+- **Alamofire 4.x is vendored into the app source** at `GaurdianDrive/OtherClasses/Alamofire/` — the `pod 'Alamofire'` line in `Podfile` is commented out and it is *not* in `Pods/`. That is why call sites use the global `request(...)` / `DataResponse` with no `import Alamofire`. Don't add the pod (it would collide); changing HTTP behavior means editing the vendored files.
 - `GaurdianDrive/OtherClasses/WebServiceCall/WebAPIUrl.swift` (`WebURL`) — every backend endpoint as a `static let`, built from `WebURL.baseURL` (`https://api.guardiandrive.net/`). Add new endpoints here rather than inlining URLs.
 - `GaurdianDrive/OtherClasses/WebServiceCall/APIManager.swift` — get/post/put/delete helpers over the vendored `request(...)`, auto-attaching the bearer token from `UserDefaults.Main.string(forKey: .userToken)` and checking reachability first. Note it has both `…WithToken` and `…WithoutToken` variants, and large blocks of commented-out predecessors — match the live (`isConnectedToNetwork1`-wrapped) shape when adding a method.
 - `GaurdianDrive/OtherClasses/WebServiceCall/ApiCallViewModel.swift` — higher-level call site used by view models/managers (used by `ChildPermissionSyncManager`, etc.) — prefer this over calling `APIManager` directly from new code that already has a view-model layer.
