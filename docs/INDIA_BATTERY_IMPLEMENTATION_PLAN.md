@@ -1,7 +1,7 @@
 # India Launch & Battery Fixes — Implementation Plan
 
-Status: **implemented on branch `claude/india-battery-fixes`, NOT yet built or tested on a device.**
-The work environment has no Xcode, so every change was checked by reading the code only. Build and run the device checklist at the end before merging.
+Status: **implemented on branch `claude/india-battery-fixes`. Builds with no errors and no new warnings (Debug, generic iOS device, 14 Dec 2026) and installs and launches on an iPhone. The device checklist at the end has NOT been run yet.**
+Screen Time and battery behaviour can't be checked by reading code or on the Simulator. Run the device checklist before merging.
 Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 
 | # | Item | Commit | Result |
@@ -18,6 +18,9 @@ Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 - Parent GPS (item 5): a parent with an empty self-drive list (GPS off) who added apps from **Profile › Parent Control** never returned to the Self Drive screen, so GPS stayed off and nothing locked while driving. Now every save of the self-drive list turns GPS on or off to match (`ParentControlViewModel.writeToSwiftData` → `AppBlockerManager.parentSelfDriveListSaved`).
 - Restart before first unlock (item 5/6): the "logged out → stop tracking" check could fire when iOS woke the app after a restart, before the first unlock, because saved data (the login) can't be read then. That would have stopped background tracking and drive locking on a logged-in child until the app was opened. Now an unreadable login keeps tracking on, as before.
 - Battery warm-up (item 6): for 20 s after leaving low power, a manually calculated speed now counts only movement larger than the two fixes' combined accuracy. GPS settling can no longer read as a false high speed (false lock or false speeding alert). The system (Doppler) speed is not affected, and outside the warm-up nothing changed.
+- Logged-out phone woken while locked (item 5): the restart-before-unlock check used `isProtectedDataAvailable`, which is also false whenever the phone is locked later on. A logged-out phone woken in the background while locked would then start tracking again until the app was opened. Now a marker saved while the phone is unlocked tells "locked, data readable" (logged out → no tracking) apart from "before the first unlock" (keep tracking).
+- Geofence after an exit (item 6): once iOS reports leaving the geofence, it won't report leaving that region again. If the next GPS fix still looked inside (GPS and region monitoring can disagree near the edge), the region wasn't rebuilt, so waking after an app kill relied on significant-change only. Now the next fix after an exit always rebuilds it.
+- Parent login (item 5): logout clears the self-drive list and the saved GPS answer, so a parent who logged back in without restarting the app kept GPS on until the next app start. The answer is now recomputed whenever the root screen is set, which covers app start and every login (`AppDelegate.setRootController`).
 
 Estimate shared with client: 8.5 working days (`docs/Guardian_Drive_India_iOS_Estimate.docx`).
 Code reviewed at commit `4dad5eb` (main).
@@ -146,16 +149,16 @@ Code reviewed at commit `4dad5eb` (main).
 
 **To change (adaptive location power):**
 - **Active mode** (current settings): used when speed > 0, shields are ON, or there was movement in the last ~5 minutes.
-- **Parked mode**: entered only when speed has been 0 for ~5 minutes **and shields are OFF**. Use lower accuracy (e.g. 100 m) with a distance filter (e.g. 50 m). Movement brings updates back, and the first update switches back to active mode before the car can reach the drive-mode speed.
+- **Parked mode**: entered only when speed has been 0 for ~5 minutes. (As built there is no separate shield check: `reEvaluateSpeed()` clears speed shields on the first fix at or below the limit, with no delay, so after 5 minutes at 0 no speed shield is on. A parent's manual block isn't speed based and doesn't depend on location.) Use lower accuracy (e.g. 100 m) with a distance filter (e.g. 50 m). Movement brings updates back, and the first update switches back to active mode before the car can reach the drive-mode speed.
 - **Geofence**: re-create only when the phone is more than ~100 m from the current region's centre, or when no region exists. Not on every update.
 - **Uploads (as built):** the 5 s throttle is unchanged. In parked low-power mode there are no location callbacks, so there are **no uploads until the phone moves** (about 50 m). A timed heartbeat was not added: background timers don't run, and it would need GPS on again. If the backend needs a heartbeat, see `BACKEND_NOTES_INDIA.md` §4.
 - **Geofence (as built):** only re-created once the phone is outside the current region (30 m radius kept).
 - **False-lock guard (as built):** the coarse fix that ends low power is never used to calculate speed. For 20 s afterwards the manual speed fallback only uses fixes with accuracy ≤ 50 m.
 - **Trade-off:** after a stop of more than 5 minutes, drive mode can start a few seconds later than before, because the phone must move about 50 m before full GPS is back. It still starts well before 15 mph is sustained. Leaving the geofence (30 m) and opening the app also end low power.
-- The mode switch lives in `LocationPermissionManager`. `AppBlockerManager` only exposes "shields on?" (read-only); the blocking logic itself is not changed.
+- The mode switch lives in `LocationPermissionManager`. `AppBlockerManager` and the blocking logic are not changed.
 
 **Backend / client to confirm:**
-- Does the backend or parent app mark a child "offline", "location off" or "tampered" if no upload arrives for N seconds? If yes, the parked heartbeat (60 s) must be below N.
+- Does the backend or parent app mark a child "offline", "location off" or "tampered" if no upload arrives for N seconds? If yes, it must not fire for a parked child: there is no parked heartbeat, so a parked child sends nothing until it moves (see `BACKEND_NOTES_INDIA.md` §4).
 - What location freshness does the parent need while the child is parked? (The parent screen polls every 5 s, but a parked child's position doesn't change.)
 
 **Test (real iPhones):** drive → stop at a light → drive (shields must clear at stop and come back). Park 10+ minutes, then drive away (shields must come on in time). Locked screen, app killed, phone restarted. No-Drive window active. No-Location-Tracking approved. Battery: same phone and same route, before vs after, parked 2 h and driving 30 min. Record battery %, Xcode Energy Log, uploads per hour.
@@ -219,6 +222,8 @@ Two real iPhones: one parent, one child, both with Screen Time approved. Use one
 - [ ] Parent removes all self-drive apps → GPS stops. Parent manual block still works.
 - [ ] Parent with **no** self-drive apps adds apps from **Profile › Parent Control** (not the Self Drive screen) → drive without reopening the app: apps lock above 15 mph.
 - [ ] Logout (parent and child): location stops, the app is no longer woken in the background, and logging in again restarts tracking for the child.
+- [ ] Logout, lock the phone and leave it for 30+ min (move around if you can): no location use (no recent arrow in Settings › Privacy › Location Services).
+- [ ] Parent logs out and back in **without restarting the app**, with no self-drive apps: no constant location use.
 
 **6. Battery and app blocking (most important)**
 - [ ] Drive → stop at a light (< 5 min) → drive: shields clear at the stop and come back.
