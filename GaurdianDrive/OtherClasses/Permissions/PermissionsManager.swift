@@ -54,6 +54,7 @@ final class PermissionsManager: NSObject {
         // Fallback: read SwiftData directly (e.g. on cold launch before VM finishes loading)
         guard let container = AppBlockerManager.shared.modelContainer else { return false }
         let ctx = ModelContext(container)
+        defer { withExtendedLifetime(ctx) {} }
         guard let saved = try? ctx.fetch(FetchDescriptor<BlockingSelection>()).first else {
             return false
         }

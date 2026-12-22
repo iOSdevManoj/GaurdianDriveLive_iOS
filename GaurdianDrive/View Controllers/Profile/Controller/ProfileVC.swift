@@ -145,24 +145,23 @@ extension ProfileVC
 {
     @IBAction func tapToParentControl(_ sender: UIControl) {
         if UserDefaults.Main.bool(forKey: .isParent) {
-            do {
-                let schema = Schema([BlockingSelection.self])
-                let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-                let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
-                
-                AppBlockerManager.shared.modelContainer = container
-                
-                let parentControlView = ParentControlView(onBack: { [weak self] in
-                    self?.navigationController?.popViewController(animated: true)
-                })
-                .modelContainer(container)
-                
-                let hostingController = UIHostingController(rootView: parentControlView)
-                hostingController.navigationItem.hidesBackButton = true
-                self.navigationController?.pushViewController(hostingController, animated: true)
-            } catch {
-                print("Failed to create ModelContainer: \(error)")
+            // Reuse the app's container: a second one for the same on-disk store can crash.
+            AppBlockerManager.shared.ensureModelContainer()
+            guard let container = AppBlockerManager.shared.modelContainer else {
+                print("ModelContainer not available")
+                return
             }
+            // Re-wire the view model in case logout cleared its context.
+            ParentControlViewModel.shared.setModelContext(container.mainContext)
+
+            let parentControlView = ParentControlView(onBack: { [weak self] in
+                self?.navigationController?.popViewController(animated: true)
+            })
+            .modelContainer(container)
+
+            let hostingController = UIHostingController(rootView: parentControlView)
+            hostingController.navigationItem.hidesBackButton = true
+            self.navigationController?.pushViewController(hostingController, animated: true)
         } else {
             let passcodeVC = ParentControlPasscodeVC()
             self.navigationController?.pushViewController(passcodeVC, animated: true)

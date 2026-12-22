@@ -23,6 +23,10 @@ class AppBlockerManager: ObservableObject {
         subsystem: Bundle.main.bundleIdentifier ?? "org.app.GaurdianDrive",
         category: "AppBlockerManager")
     
+    /// The only container for the on-disk store. Models are valid only while the `ModelContext`
+    /// that fetched them is alive, and an optimised (Release) build may free a local context
+    /// right after its last use. So every local context here is followed by
+    /// `defer { withExtendedLifetime(context) {} }`.
     var modelContainer: ModelContainer?
     
     @Published var isAuthorized = false
@@ -207,6 +211,7 @@ class AppBlockerManager: ObservableObject {
         // Persist the incoming selection to SwiftData so it survives app kills.
         ensureModelContainer()
         if let context = modelContainer.map({ ModelContext($0) }) {
+            defer { withExtendedLifetime(context) {} }
             let existing = (try? context.fetch(FetchDescriptor<BlockingSelection>()))?.first
             let tokens = selection.applicationTokens
             let statuses: [AppBlockStatus] = tokens.map { token in
@@ -259,6 +264,7 @@ class AppBlockerManager: ObservableObject {
         ensureModelContainer()
         if let container = modelContainer {
             let context = ModelContext(container)
+            defer { withExtendedLifetime(context) {} }
             let blockingSelection = try? context.fetch(FetchDescriptor<BlockingSelection>()).first
             
             let appStatuses = selection.applicationTokens.map { token in
@@ -315,6 +321,7 @@ class AppBlockerManager: ObservableObject {
         }
         
         let context = ModelContext(container)
+        defer { withExtendedLifetime(context) {} }
         guard let saved = try? context.fetch(FetchDescriptor<BlockingSelection>()).first else {
             logger.info("[Parent] restoreParentBlockIfNeeded: no saved selection found.")
             return
@@ -378,6 +385,7 @@ class AppBlockerManager: ObservableObject {
         ensureModelContainer()
         guard let container = modelContainer else { return }
         let context = ModelContext(container)
+        defer { withExtendedLifetime(context) {} }
         guard let saved = try? context.fetch(FetchDescriptor<BlockingSelection>()).first else {
             logger.info("[Shield] No selection found in SwiftData.")
             return
@@ -452,6 +460,7 @@ class AppBlockerManager: ObservableObject {
         ensureModelContainer()
         guard let container = modelContainer else { return }
         let context = ModelContext(container)
+        defer { withExtendedLifetime(context) {} }
         guard let rows = try? context.fetch(FetchDescriptor<BlockingSelection>()) else { return }
         let hasRestrictedApps = rows.first?.appStatuses.contains { $0.isBlocked } ?? false
         setParentLocationNeed(hasRestrictedApps)
@@ -501,6 +510,7 @@ class AppBlockerManager: ObservableObject {
             ensureModelContainer()
             if let container = modelContainer {
                 let context = ModelContext(container)
+                defer { withExtendedLifetime(context) {} }
                 if let saved = try? context.fetch(FetchDescriptor<BlockingSelection>()).first {
                     let tokensToBlock = Set(
                         saved.appStatuses.filter { $0.isBlocked }.map { $0.token })
@@ -665,10 +675,13 @@ class AppBlockerManager: ObservableObject {
             if let commands = try? JSONDecoder().decode([AppCommand].self, from: data) {
                 // Read current blocked tokens from SwiftData (single source of truth)
                 ensureModelContainer()
-                var currentStatuses =
-                (try? modelContainer.flatMap {
-                    try ModelContext($0).fetch(FetchDescriptor<BlockingSelection>()).first
-                })?.appStatuses ?? []
+                var currentStatuses: [AppBlockStatus] = []
+                if let container = modelContainer {
+                    let context = ModelContext(container)
+                    defer { withExtendedLifetime(context) {} }
+                    let saved = try? context.fetch(FetchDescriptor<BlockingSelection>()).first
+                    currentStatuses = saved?.appStatuses ?? []
+                }
                 
                 for command in commands {
                     let cleanTokenStr = command.token.components(separatedBy: "___").first ?? command.token
@@ -774,6 +787,7 @@ class AppBlockerManager: ObservableObject {
     private func handleLaunchServerResponse(_ data: [[String: Any]]) {
         ensureModelContainer()
         guard let context = modelContainer.map({ ModelContext($0) }) else { return }
+        defer { withExtendedLifetime(context) {} }
         
         let results = try? context.fetch(FetchDescriptor<BlockingSelection>())
         let blockingSelection = results?.first

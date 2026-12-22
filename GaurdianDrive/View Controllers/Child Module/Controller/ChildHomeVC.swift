@@ -1281,6 +1281,7 @@ extension ChildHomeVC {
                 AppBlockerManager.shared.ensureModelContainer()
                 if let container = AppBlockerManager.shared.modelContainer {
                     let context = ModelContext(container)
+                    defer { withExtendedLifetime(context) {} }
                     let swiftDataStatuses = (try? context.fetch(FetchDescriptor<BlockingSelection>()).first)?.appStatuses ?? []
                     for entry in swiftDataStatuses where entry.isBlocked {
                         let isApproved = ChildHomeViewModel.shared.requestedApps.contains { app in
@@ -1932,6 +1933,7 @@ extension ChildHomeVC {
         }
 
         let context = ModelContext(container)
+        defer { withExtendedLifetime(context) {} }
         let descriptor = FetchDescriptor<BlockingSelection>()
 
         do {
@@ -2009,6 +2011,7 @@ extension ChildHomeVC {
         AppBlockerManager.shared.ensureModelContainer()
         if let container = AppBlockerManager.shared.modelContainer {
             let context = ModelContext(container)
+            defer { withExtendedLifetime(context) {} }
             let swiftDataStatuses =
                 (try? context.fetch(FetchDescriptor<BlockingSelection>()).first)?.appStatuses ?? []
             for entry in swiftDataStatuses where entry.isBlocked {
