@@ -1,6 +1,6 @@
 # India Launch & Battery Fixes — Implementation Plan
 
-Status: **implemented on branch `claude/india-battery-fixes`. Builds with no errors and no new warnings (Debug, generic iOS device, 14 Dec 2026) and installs and launches on an iPhone. The device checklist at the end has NOT been run yet.**
+Status: **implemented on branch `claude/india-battery-fixes`. 1.4 (1) went to TestFlight and the client reported a crash at launch. The fixes for 1.4 (2) below were written without Xcode: they have only had a syntax check, so they still need a build, and the device checklist at the end has NOT been run yet.**
 Screen Time and battery behaviour can't be checked by reading code or on the Simulator. Run the device checklist before merging.
 Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 
@@ -13,6 +13,15 @@ Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 | 5 | Permission text + parent GPS + logout | `202b578`, `cc45d49` | Done |
 | 6 | Battery (parked low power, geofence) | `fb80a74` | Done |
 | 5+6 | Follow-up review fixes | see below | Done |
+| – | 1.4 (2): launch crash and release fixes | see below | Code done, not built or tested |
+
+**Fixes for 1.4 (2) (after the client's TestFlight feedback):**
+- Launch crash: the client's video shows the app closing on the splash screen. Likely cause (not confirmed, no crash log seen): the build was made with Xcode 27. Apps built with the iOS 27 SDK must use the UIScene life cycle, and iOS stops them at launch if they don't. The app now uses it (`SceneDelegate.swift`, `UIApplicationSceneManifest` in `Info.plist`). It works with older Xcode and iOS versions too. **Check the crash log** (App Store Connect › TestFlight › Crashes, or Crashlytics) to confirm.
+- Background launch: with scenes, iOS can start the app for a location event without creating any screen. `AppDelegate.checkLogin()` is therefore split: `restoreSessionIfNeeded()` (login, saved app list, tracking, locking) runs in `didFinishLaunching`, and the first screen is shown when the scene connects. A child's approved No-Drive windows, which only the home screen refreshed, are also refreshed in that case.
+- Apps stuck locked (item 5): a parent who removed all self-drive apps from **Profile › Parent Control** while above 15 mph kept them locked, because GPS stopped before a slower speed could unlock them. The apps are now unlocked first. A phone already stuck is freed when the app is opened.
+- Swapped app (item 5): replacing one self-drive app with another from Profile while driving left the old one locked. The next speed update now applies the saved list.
+- Other crash risks: a saved login that can't be decoded now asks for login instead of crashing at every launch. SwiftData contexts are kept alive while their data is read. Profile › Parent Control no longer opens a second container for the same store.
+- Prices (item 3): the plan cards now get new objects when App Store prices arrive, so SwiftUI always redraws them.
 
 **Follow-up review fixes (after the first implementation):**
 - Parent GPS (item 5): a parent with an empty self-drive list (GPS off) who added apps from **Profile › Parent Control** never returned to the Self Drive screen, so GPS stayed off and nothing locked while driving. Now every save of the self-drive list turns GPS on or off to match (`ParentControlViewModel.writeToSwiftData` → `AppBlockerManager.parentSelfDriveListSaved`).
@@ -30,7 +39,7 @@ Code reviewed at commit `4dad5eb` (main).
 1. **App blocking is the core feature and must not change behaviour.** The speed → shield pipeline is:
    `LocationPermissionManager.didUpdateLocations` → `.speedDidUpdate` → `AppBlockerManager.subscribeToSpeedUpdates` → `reEvaluateSpeed()` → `ManagedSettingsStore` shields (child) / `evaluateAndApplyShieldsForParent()` (parent self-drive).
    - Shields are **cleared only when a new location update reports speed ≤ limit.** Anything that stops location updates while shields are ON leaves the child's apps locked. Never stop updates or add a distance filter while shields are on.
-   - Must keep working after background relaunch (`launchOptions[.location]` in `AppDelegate`), after app kill (significant-change + geofence wake), with No-Drive schedules (`checkNoDriveSchedule()`), with No-Location-Tracking approvals (stops upload only), and with approved-app exceptions.
+   - Must keep working after background relaunch (`AppDelegate.restoreSessionIfNeeded()`; there may be no screen and no `launchOptions[.location]`), after app kill (significant-change + geofence wake), with No-Drive schedules (`checkNoDriveSchedule()`), with No-Location-Tracking approvals (stops upload only), and with approved-app exceptions.
 2. One item per commit, so each can be tested and reverted on its own.
 3. Don't touch: signing/team/bundle id in `project.pbxproj`, `Cerificates/`, the vendored Alamofire, `FeatureFlag` values, the app-name resolution code, the `"<base64>___<name>"` token format.
 4. Screen Time (shields, picker, reports) does not work on the Simulator. Items 2, 5 and 6 must be verified on real iPhones (one parent, one child).
@@ -197,6 +206,14 @@ Two real iPhones: one parent, one child, both with Screen Time approved. Use one
 **Build**
 - [ ] `pod install`, open the `.xcworkspace`, build the `GaurdianDrive` scheme with no errors or new warnings.
 
+**Launch (1.4 (2))**
+- [ ] Release build from TestFlight, made with the same Xcode as the App Store build, on the client's iOS version: opens past the splash screen. Test logged out, logged in as parent and logged in as child.
+- [ ] Update over 1.4 (1) and over the App Store version without deleting the app: still logged in, self-drive list and settings kept.
+- [ ] Google and Apple sign-in both return to the app and finish.
+- [ ] Child: force-quit the app, don't open it, drive. The app wakes, apps lock above 15 mph and unlock after stopping, and the parent sees live location. Repeat with a No-Drive window approved while the app is closed (no lock).
+- [ ] Leave the app in the background for a few hours and open it: correct screen, no blank window. Log out and in again: correct screen.
+- [ ] Tap a notification with the app closed: the app opens normally.
+
 **1. Phone country**
 - [ ] Device region India: Login/Register, Invitation, Add Child show the 🇮🇳 flag and `+91`. Register and log in with a +91 number (OTP arrives).
 - [ ] Device region United States: same screens show 🇺🇸 `+1` (unchanged for current users). Existing +1 account logs in.
@@ -220,6 +237,7 @@ Two real iPhones: one parent, one child, both with Screen Time approved. Use one
 - [ ] Parent with **no** self-drive apps: no constant location use (Settings › Privacy › Location Services: no recent "arrow" while idle).
 - [ ] Parent adds self-drive apps → returns to the self-drive screen → speed updates and shields work while driving, including after killing the app.
 - [ ] Parent removes all self-drive apps → GPS stops. Parent manual block still works.
+- [ ] A passenger holds the parent phone above 15 mph (apps locked) and removes all self-drive apps from **Profile › Parent Control**: they unlock right away. Add one again: it locks.
 - [ ] Parent with **no** self-drive apps adds apps from **Profile › Parent Control** (not the Self Drive screen) → drive without reopening the app: apps lock above 15 mph.
 - [ ] Logout (parent and child): location stops, the app is no longer woken in the background, and logging in again restarts tracking for the child.
 - [ ] Logout, lock the phone and leave it for 30+ min (move around if you can): no location use (no recent arrow in Settings › Privacy › Location Services).
