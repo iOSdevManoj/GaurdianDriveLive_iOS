@@ -22,6 +22,7 @@ Backend questions: `docs/BACKEND_NOTES_INDIA.md`.
 - Swapped app (item 5): replacing one self-drive app with another from Profile while driving left the old one locked. The next speed update now applies the saved list.
 - Other crash risks: a saved login that can't be decoded now asks for login instead of crashing at every launch. SwiftData contexts are kept alive while their data is read. Profile › Parent Control no longer opens a second container for the same store.
 - Prices (item 3): the plan cards now get new objects when App Store prices arrive, so SwiftUI always redraws them.
+- Indian numbers (item 1): Add Child accepted any 10-digit +91 number. It now requires the first digit to be 6-9, like Login and Basic Info. A number already saved for a child can be kept when editing.
 
 **Follow-up review fixes (after the first implementation):**
 - Parent GPS (item 5): a parent with an empty self-drive list (GPS off) who added apps from **Profile › Parent Control** never returned to the Self Drive screen, so GPS stayed off and nothing locked while driving. Now every save of the self-drive list turns GPS on or off to match (`ParentControlViewModel.writeToSwiftData` → `AppBlockerManager.parentSelfDriveListSaved`).
@@ -219,6 +220,7 @@ Two real iPhones: one parent, one child, both with Screen Time approved. Use one
 - [ ] Device region United States: same screens show 🇺🇸 `+1` (unchanged for current users). Existing +1 account logs in.
 - [ ] Pick another country manually: the flag and code follow the pick, and the API receives that code.
 - [ ] Edit an existing US child and an Indian child: the saved country is shown.
+- [ ] Add Child with +91: a number starting with 0-5 is refused, one starting with 6-9 is accepted. Editing only the name or PIN of an existing child still saves.
 - [ ] Email or social sign-up → Basic Info: shows the device country. Adding a phone sends that code.
 
 **2. Drive-mode trigger (15 mph)**

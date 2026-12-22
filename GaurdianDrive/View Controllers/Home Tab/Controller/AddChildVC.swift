@@ -242,6 +242,20 @@ extension AddChildVC : UITextFieldDelegate
                 self.viewForMobile.layer.borderColor = UIColor(named:"AppRed")?.cgColor
                 return false
             }
+
+            // Same rule as Login and Basic Info: Indian mobile numbers start with 6-9.
+            // A number already saved for this child is let through, so its other details
+            // can still be edited.
+            let phone = self.txtPhone.text!
+            let code = self.lblCountryCode.text ?? ""
+            let firstChar = phone.first ?? "0"
+            let isSavedNumber = self.isForEdit
+                && phone == self.childDetails.mobileNo && code == self.childDetails.countryCode
+            if code == "+91" && !isSavedNumber && !["6", "7", "8", "9"].contains(firstChar) {
+                appDelegate.window?.rootViewController?.view.makeToast("Please enter a valid Indian mobile number")
+                self.viewForMobile.layer.borderColor = UIColor(named:"AppRed")?.cgColor
+                return false
+            }
         }
 
         if !(self.txtPin.text!.isStringWithoutSpace()) {
