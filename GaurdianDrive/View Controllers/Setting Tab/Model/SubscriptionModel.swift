@@ -35,4 +35,17 @@ class SubscriptionModel: NSObject {
         self.childCount = dictData.getString(key: KeyPlacesData.childCount)
         self.yearly = dictData.getString(key: KeyPlacesData.yearly)
     }
+
+    /// A new object with other prices. SwiftUI doesn't notice a price changed inside an
+    /// existing object, so the plan cards could keep showing the old one.
+    func copy(price: String, yearly: String) -> SubscriptionModel {
+        let plan = SubscriptionModel()
+        plan.name = self.name
+        plan.productIdentifry = self.productIdentifry
+        plan.price = price
+        plan.sortPrice = self.sortPrice
+        plan.childCount = self.childCount
+        plan.yearly = yearly
+        return plan
+    }
 }

@@ -158,23 +158,19 @@ extension SubscriptionListVC
             priceById[product.id] = product.displayPrice
         }
 
-        for plan in self.arrSubsDataYearly {
-            if let price = priceById[plan.productIdentifry] {
-                plan.price = price
-            }
+        // New objects, not edits in place, so the SwiftUI cards redraw with the new prices.
+        self.arrSubsDataYearly = self.arrSubsDataYearly.map { plan in
+            plan.copy(price: priceById[plan.productIdentifry] ?? plan.price, yearly: plan.yearly)
         }
-        for plan in self.arrSubsDataMonthly {
-            if let price = priceById[plan.productIdentifry] {
-                plan.price = price
-            }
+        self.arrSubsDataMonthly = self.arrSubsDataMonthly.map { plan in
             // "or ₹X /year" line on the monthly card: the yearly plan for the same child count.
-            if let yearlyPlan = self.arrSubsDataYearly.first(where: { $0.childCount == plan.childCount }),
-               let yearlyPrice = priceById[yearlyPlan.productIdentifry] {
-                plan.yearly = yearlyPrice
-            }
+            let yearlyPlan = self.arrSubsDataYearly.first { $0.childCount == plan.childCount }
+            let yearlyPrice = yearlyPlan.flatMap { priceById[$0.productIdentifry] }
+            return plan.copy(
+                price: priceById[plan.productIdentifry] ?? plan.price,
+                yearly: yearlyPrice ?? plan.yearly)
         }
 
-        // Re-assign so the SwiftUI cards redraw with the new prices.
         self.viewState.arrSubsDataMonthly = self.arrSubsDataMonthly
         self.viewState.arrSubsDataYearly = self.arrSubsDataYearly
         self.collViewPlanList?.reloadData()
