@@ -461,9 +461,13 @@ class AppBlockerManager: ObservableObject {
     /// self-drive list is saved, from any screen (Settings › Self Drive, or Profile ›
     /// Parent Control, which does not return to the Self Drive screen). Without this, a
     /// parent whose list was empty (GPS off) could add apps from Profile and drive with
-    /// GPS still off, so nothing would lock. Acts only when the answer changes.
+    /// GPS still off, so nothing would lock. Starts or stops location only when the answer
+    /// changes.
     func parentSelfDriveListSaved(hasRestrictedApps: Bool) {
         guard UserDefaults.Main.bool(forKey: .isParent) else { return }
+        // If apps are locked right now, the next speed update re-applies the list just saved.
+        // The app count alone doesn't show that one app was swapped for another.
+        if lastShieldState == true { lastAppliedCount = nil }
         let previous = UserDefaults.standard.object(
             forKey: LocationPermissionManager.parentSelfDriveNeedsLocationKey) as? Bool
         guard previous != hasRestrictedApps else { return }
@@ -475,6 +479,16 @@ class AppBlockerManager: ObservableObject {
             hasRestrictedApps, forKey: LocationPermissionManager.parentSelfDriveNeedsLocationKey)
         let locationState = hasRestrictedApps ? "on" : "off"
         logger.info("[Parent] Self-drive has restricted apps: \(hasRestrictedApps), location \(locationState)")
+        if !hasRestrictedApps {
+            // Location stops below, and only a speed update clears shields. So unlock now:
+            // otherwise a parent who empties the list while driving keeps those apps locked.
+            // Also runs at app start, which frees a phone already stuck that way.
+            clearAllShieldsAndSettings()
+            lastShieldState = nil
+            lastAppliedCount = nil
+            currentSpeedMph = 0
+            isSpeedExceeded = false
+        }
         // Re-runs the permission check, which starts or stops tracking for the new value.
         LocationPermissionManager.shared.startUpdating()
     }
