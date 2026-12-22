@@ -93,7 +93,7 @@ class ApiCallViewModel: NSObject {
                 {
                     statuscode = (response?.response!.statusCode)!
                 }
-                appDelegate.window?.rootViewController!.popupAlert(title: "Error \(statuscode)", message:"Response nil", actionTitles: ["okay"], actions:[{action1 in
+                appDelegate.window?.rootViewController?.popupAlert(title: "Error \(statuscode)", message:"Response nil", actionTitles: ["okay"], actions:[{action1 in
                 },nil])
                 dataResponse(false,[String:Any]())
             }

@@ -97,6 +97,7 @@
 		16D8291C2EEA970F00E65B2A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 16D829102EEA970F00E65B2A /* Assets.xcassets */; };
 		16D8291E2EEA970F00E65B2A /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 16D829132EEA970F00E65B2A /* LaunchScreen.storyboard */; };
 		16D829242EEA976D00E65B2A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D829222EEA976D00E65B2A /* AppDelegate.swift */; };
+		16D829302EEA976D00E65B2A /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D8292F2EEA976D00E65B2A /* SceneDelegate.swift */; };
 		16D8292C2EEA985500E65B2A /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 16D8292A2EEA985500E65B2A /* Main.storyboard */; };
 		16F408FE2F02B03400867D01 /* CellForopSpeedList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F408FB2F02B03400867D01 /* CellForopSpeedList.swift */; };
 		16F408FF2F02B03400867D01 /* CellForopSpeedList.xib in Resources */ = {isa = PBXBuildFile; fileRef = 16F408FC2F02B03400867D01 /* CellForopSpeedList.xib */; };
@@ -293,6 +294,7 @@
 		16D829112EEA970F00E65B2A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		16D829122EEA970F00E65B2A /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		16D829222EEA976D00E65B2A /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		16D8292F2EEA976D00E65B2A /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		16D829292EEA985500E65B2A /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		16F408FB2F02B03400867D01 /* CellForopSpeedList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellForopSpeedList.swift; sourceTree = "<group>"; };
 		16F408FC2F02B03400867D01 /* CellForopSpeedList.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = CellForopSpeedList.xib; sourceTree = "<group>"; };
@@ -833,6 +835,7 @@
 			isa = PBXGroup;
 			children = (
 				16D829222EEA976D00E65B2A /* AppDelegate.swift */,
+				16D8292F2EEA976D00E65B2A /* SceneDelegate.swift */,
 			);
 			path = AppDelegate;
 			sourceTree = "<group>";
@@ -1397,6 +1400,7 @@
 				16F783662EEAF82E003C60E0 /* ApiCallViewModel.swift in Sources */,
 				166D682E2F7298E00005E93D /* QRShareView.swift in Sources */,
 				16D829242EEA976D00E65B2A /* AppDelegate.swift in Sources */,
+				16D829302EEA976D00E65B2A /* SceneDelegate.swift in Sources */,
 				1636DB162F34C4E900F92391 /* SubscriptionListVC.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

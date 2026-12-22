@@ -94,13 +94,11 @@ class UserModel: NSObject,NSCoding {
         }
     }
     
-    static func unarchiveUserProfileData() -> UserModel
+    /// The saved profile, or nil if it is missing or can't be decoded.
+    static func unarchiveUserProfileData() -> UserModel?
     {
-        let userData =  UserDefaults.Main.object(forKey: .profile)
-        do {
-            let userModelData = (try? NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(userData as! Data)) as? UserModel
-            return userModelData!
-        }
+        guard let userData = UserDefaults.Main.object(forKey: .profile) as? Data else { return nil }
+        return (try? NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(userData)) as? UserModel
     }
 
 }

@@ -5,6 +5,7 @@
 //  Created by KETAN on 11/12/25.
 //
 
+import CoreLocation
 import Firebase
 import FirebaseCore
 import FamilyControls
@@ -21,7 +22,11 @@ let appDelegate = UIApplication.shared.delegate as! AppDelegate
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
+    /// The scene's window, set by `SceneDelegate`. Nil while the app runs in the background
+    /// without a screen.
     var window: UIWindow?
+    /// True once `restoreSessionIfNeeded()` has run for the logged-in user.
+    private var isSessionRestored = false
     var isFromParent = false
     var subscriptionExpireDate = ""
     var isPurchaseVIP = true
@@ -40,17 +45,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         UIApplication.shared.applicationIconBadgeNumber = 0
 
-        window?.overrideUserInterfaceStyle = .light
-
         GMSServices.provideAPIKey(GoogleKey)
         GMSPlacesClient.provideAPIKey(GoogleKey)
 
         //GMSServices.provideAPIKey("YOUR_GOOGLE_MAPS_API_KEY")
         FirebaseApp.configure()  //Firebase configure....
-
-        if #available(iOS 13.0, *) {
-            window?.overrideUserInterfaceStyle = .light
-        }
 
         //Setup keyboard settings.
         self.setIQKeyboardSettings()
@@ -64,23 +63,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         Messaging.messaging().delegate = self
 
         NotificationCenter.default.addObserver(self, selector: #selector(fcmTokenUpdated), name: Notification.Name("FCMToken"), object: nil)
-        self.checkLogin()
 
-        // Handle background relaunch triggered by significant location changes.
-        // When iOS kills the app and then relaunches it due to location events,
-        // launchOptions contains the .location key. We start location updates
-        // immediately so the speed pipeline re-evaluates and re-applies shields.
-        if launchOptions?[.location] != nil {
-            print("[AppDelegate] Relaunched by iOS location event — restoring speed monitoring")
-            LocationPermissionManager.shared.startUpdating()
-            // BUG FIX 2: Force shield re-evaluation on relaunch so that if speed
-            // is currently 0 the shields from the previous session are cleared.
-            // Without this, lastShieldState=nil + isSpeedExceeded=false means the
-            // "state unchanged" guard in subscribeToSpeedUpdates never fires.
-            Task { @MainActor in
-                AppBlockerManager.shared.reEvaluateSpeed(force: true)
-            }
-        }
+        // No window here: SceneDelegate shows the first screen once the scene connects. In a
+        // background launch that may never happen, so tracking and app locking start now.
+        self.restoreSessionIfNeeded()
+        self.resumeTrackingAfterBackgroundLaunch(launchOptions)
 
         return true
     }
@@ -110,14 +97,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         SVProgressHUD.setForegroundColor(UIColor.init(named: "AppDarkBlue")!)
         SVProgressHUD.setRingNoTextRadius(25.0)
         SVProgressHUD.show()
-        self.window?.rootViewController!.view.isUserInteractionEnabled = false
+        self.window?.rootViewController?.view.isUserInteractionEnabled = false
     }
 
     //MARK: - HideHud..
     func hideHud() {
         DispatchQueue.main.async {
             SVProgressHUD.dismiss()
-            self.window?.rootViewController!.view.isUserInteractionEnabled = true
+            self.window?.rootViewController?.view.isUserInteractionEnabled = true
         }
     }
 
@@ -142,38 +129,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     //MARK: - check login session..
+    /// Shows the first screen: home when logged in, otherwise intro / choose role.
+    /// Called when the scene connects and after logout.
     func checkLogin() {
-        if UserDefaults.Main.bool(forKey: .autoLogin) {
-            let userLoginData = UserModel.unarchiveUserProfileData()
-            let userToken = UserDefaults.Main.string(forKey: .userToken)
-            AppState.sharedInstance.strMyToken = userToken
-            AppState.sharedInstance.user = userLoginData
-            // Initialise SwiftData early so ParentControlViewModel and
-            // AppBlockerManager can restore persisted selections after a kill.
-            do {
-                let schema = Schema([BlockingSelection.self])
-                let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-                let container = try ModelContainer(for: schema, configurations: [config])
-                AppBlockerManager.shared.modelContainer = container
-                ParentControlViewModel.shared.setModelContext(container.mainContext)
-            } catch {
-                print("[AppDelegate] SwiftData init failed: \(error)")
-            }
+        self.restoreSessionIfNeeded()
 
-            // Child: sync blocked-app rules from server on launch.
-            // Parent: skipped (parent lock is fully local).
-            AppBlockerManager.shared.fetchAndSyncServerApps()
+        if UserDefaults.Main.bool(forKey: .autoLogin) {
             // Request Family Controls authorization if not yet approved.
             // Must be called after login so the system knows which account to authorize.
             let fcStatus = AuthorizationCenter.shared.authorizationStatus
             if fcStatus == .notDetermined {
                 AppBlockerManager.shared.requestAuthorization()
             }
-            LocationPermissionManager.shared.startUpdating()
-            // Parent: immediately restore any manually-set block that was active
-            // before the app was killed, before the first speed update arrives.
             if UserDefaults.Main.bool(forKey: .isParent) {
-                AppBlockerManager.shared.restoreParentBlockIfNeeded()
                 self.apiCallForMySubscription()
             }
             self.setRootController()
@@ -195,16 +163,107 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
     }
 
-    func application(
-        _ app: UIApplication,
-        open url: URL,
-        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
-    ) -> Bool {
-        return GIDSignIn.sharedInstance.handle(url)
+    /// Restores a logged-in session without needing a screen, so location tracking and app
+    /// locking also work when iOS launches the app in the background. Runs once per session.
+    /// If the saved login can't be read yet (phone restarted, not unlocked), it runs when the
+    /// scene connects instead.
+    private func restoreSessionIfNeeded() {
+        guard !isSessionRestored, UserDefaults.Main.bool(forKey: .autoLogin) else { return }
+        guard let userLoginData = UserModel.unarchiveUserProfileData() else {
+            // Without the profile no request can be made. This used to crash on every launch;
+            // ask for the login again instead.
+            print("[AppDelegate] Saved profile can't be read, asking for login again")
+            UserDefaults.Main.set(false, forKey: .autoLogin)
+            return
+        }
+        isSessionRestored = true
+
+        let userToken = UserDefaults.Main.string(forKey: .userToken)
+        AppState.sharedInstance.strMyToken = userToken
+        AppState.sharedInstance.user = userLoginData
+        // Initialise SwiftData early so ParentControlViewModel and
+        // AppBlockerManager can restore persisted selections after a kill.
+        // Only one container may exist for the store, so never replace an existing one.
+        if AppBlockerManager.shared.modelContainer == nil {
+            do {
+                let schema = Schema([BlockingSelection.self])
+                let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+                AppBlockerManager.shared.modelContainer = try ModelContainer(
+                    for: schema, configurations: [config])
+            } catch {
+                print("[AppDelegate] SwiftData init failed: \(error)")
+            }
+        }
+        if let container = AppBlockerManager.shared.modelContainer {
+            ParentControlViewModel.shared.setModelContext(container.mainContext)
+        }
+
+        // Child: sync blocked-app rules from server on launch.
+        // Parent: skipped (parent lock is fully local).
+        AppBlockerManager.shared.fetchAndSyncServerApps()
+        LocationPermissionManager.shared.startUpdating()
+        if UserDefaults.Main.bool(forKey: .isParent) {
+            // Immediately restore any manually-set block that was active
+            // before the app was killed, before the first speed update arrives.
+            AppBlockerManager.shared.restoreParentBlockIfNeeded()
+        } else {
+            self.refreshNoDriveScheduleWithoutScreen()
+        }
+    }
+
+    /// Child, background launch only: ChildHomeVC normally refreshes the approved No-Drive
+    /// windows, but without a scene it is never created. A window the parent approved or
+    /// cancelled while the app was closed must still be applied to app locking.
+    private func refreshNoDriveScheduleWithoutScreen() {
+        Task { @MainActor [weak self] in
+            // By now a normal launch has connected its scene, so a window means ChildHomeVC
+            // is loading and does this itself.
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self = self, self.window == nil else { return }
+            ChildHomeViewModel.shared.fetchApprovedNoDriveModeRequests { success in
+                guard success else { return }
+                Task { @MainActor in
+                    AppBlockerManager.shared.reEvaluateSpeed()
+                }
+            }
+        }
+    }
+
+    /// iOS relaunches a killed app for location events (significant change, leaving the
+    /// geofence). Those reach the app only if a location manager exists by the end of launch.
+    /// `restoreSessionIfNeeded()` creates it for a logged-in user; this covers a launch where
+    /// the login can't be read yet (phone restarted, not unlocked).
+    /// It doesn't rely on `launchOptions[.location]` alone, which may be missing with the
+    /// scene life cycle. Only with "Always" permission can iOS relaunch the app, and checking
+    /// for it means a new user is never asked for location on the intro screens.
+    private func resumeTrackingAfterBackgroundLaunch(
+        _ launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) {
+        let isLocationLaunch = launchOptions?[.location] != nil
+        let canBeRelaunched = CLLocationManager().authorizationStatus == .authorizedAlways
+        guard isLocationLaunch || (!isSessionRestored && canBeRelaunched) else { return }
+
+        // Starts tracking, or stops everything if the phone is really logged out.
+        LocationPermissionManager.shared.startUpdating()
+        guard LocationPermissionManager.shared.needsContinuousTracking else { return }
+
+        // Creates the blocker, which listens for speed updates and evaluates every one of
+        // them while the app is in the background.
+        let blocker = AppBlockerManager.shared
+        if isLocationLaunch {
+            print("[AppDelegate] Relaunched by iOS location event — restoring speed monitoring")
+            // Force shield re-evaluation on relaunch so that if speed is currently 0 the
+            // shields from the previous session are cleared.
+            Task { @MainActor in
+                blocker.reEvaluateSpeed(force: true)
+            }
+        }
     }
 
     //MARK: - Logout user method.
     func logoutUser() {
+
+        isSessionRestored = false
 
         // 1. Stop location tracking — no more location uploads or speed events after logout.
         //    Also stop significant-change monitoring and the geofence, which could
@@ -227,6 +286,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         AppBlockerManager.shared.ensureModelContainer()
         if let container = AppBlockerManager.shared.modelContainer {
             let context = ModelContext(container)
+            defer { withExtendedLifetime(context) {} }
             if let rows = try? context.fetch(FetchDescriptor<BlockingSelection>()) {
                 rows.forEach { context.delete($0) }
                 try? context.save()
@@ -285,13 +345,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 extension AppDelegate: MessagingDelegate {
 
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        print("Firebase registration token: \(fcmToken!)")
-        if fcmToken != nil {
-            let dataDict: [String: String] = ["token": fcmToken!]
-            NotificationCenter.default.post(
-                name: Notification.Name("FCMToken"), object: nil, userInfo: dataDict)
-            UserDefaults.Main.set(fcmToken!, forKey: .deviceToken)
-        }
+        guard let fcmToken = fcmToken else { return }
+        print("Firebase registration token: \(fcmToken)")
+        let dataDict: [String: String] = ["token": fcmToken]
+        NotificationCenter.default.post(
+            name: Notification.Name("FCMToken"), object: nil, userInfo: dataDict)
+        UserDefaults.Main.set(fcmToken, forKey: .deviceToken)
     }
 
     private func application(
@@ -586,7 +645,7 @@ extension AppDelegate{
                         
                         appDelegate.subscriptionExpireDate = "Subscription Expired"
                         appDelegate.isPurchaseVIP = false //Change true here..
-                        self.window?.rootViewController!.popupAlert(
+                        self.window?.rootViewController?.popupAlert(
                             title: "Subscription Expired",
                             message: "Your subscription has expired. Please renew to continue using the app.",
                             actionTitles: ["OK"],
